@@ -41,7 +41,9 @@ class Store:
         self._call("DELETE", f"{table}?{filter_}", headers={"Prefer": "return=minimal"})
 
     def rpc(self, fn: str, args: dict | None = None, timeout: int = 120):
-        return self._call("POST", f"rpc/{fn}", timeout=timeout, data=json.dumps(args or {})).json()
+        r = self._call("POST", f"rpc/{fn}", timeout=timeout, data=json.dumps(args or {}))
+        # a function that returns void answers with an empty body: that is success, not a JSON error (9 Dec 2026)
+        return r.json() if r.content.strip() else None
 
     def insert(self, table: str, rows: list[dict]) -> None:
         self._call("POST", table, headers={"Prefer": "return=minimal"}, data=json.dumps(rows, default=str))
