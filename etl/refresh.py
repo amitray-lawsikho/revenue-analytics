@@ -20,7 +20,7 @@ from etl import config as C
 from etl.rules import clean_email, customer_key, is_student_payment, phone10, is_tracker_enrolment, fy_label, is_direct, is_iit, is_new_enrolment, norm_name, parse_amount, parse_date, revenue_type
 
 IST = timezone(timedelta(hours=5, minutes=30))
-SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly", "https://www.googleapis.com/auth/bigquery"]
+SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]   # BigQuery dropped (Amit, 17 Dec 2026: move off Google)
 
 
 # ---------------------------------------------------------------- pure logic (tested)
@@ -272,23 +272,21 @@ def load_sa_info(raw: str) -> dict:
 
 
 def _clients():
-    from google.cloud import bigquery
     from google.oauth2 import service_account
     from googleapiclient.discovery import build
 
     info = load_sa_info(os.environ["BQ_CREDENTIALS"])
     creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
-    return build("sheets", "v4", credentials=creds, cache_discovery=False), bigquery.Client(credentials=creds, project=C.BQ_PROJECT)
+    return build("sheets", "v4", credentials=creds, cache_discovery=False)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--call-days", type=int, default=7, help="re-read this many days of calls (BigQuery keeps ~60)")
+    ap.add_argument("--call-days", type=int, default=0, help="unused: calling is no longer read (BigQuery dropped, 17 Dec 2026)")
     ap.add_argument("--full", default="false", help="true: also reload the past FY tabs (daily 09:00 run)")
     args = ap.parse_args(argv)
     full = str(args.full).strip().lower() in ("1", "true", "yes")
 
-    from etl.calls import fetch_daily
     from etl.sheets import read_tab
     from etl.store import Store
 
@@ -301,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     load_id = datetime.now(IST).strftime("%Y%m%d%H%M%S")
     detail: dict = {"load_id": load_id, "full": full}
     try:
-        sheets, bq = _clients()
+        sheets = _clients()
         roster_raw = read_tab(sheets, C.TEAM_SHEET_ID, C.TEAM_TAB, C.ROSTER_COLUMNS, ("email", "name", "vertical"))
         roster, name_to_email, all_names = build_roster(roster_raw)
         if not roster:
@@ -348,8 +346,9 @@ def main(argv: list[str] | None = None) -> int:
             detail["bootcamp_error"] = f"{type(exc).__name__}: {exc}"[:300]
             print("::warning::Bootcamp joining sheet not read: " + detail["bootcamp_error"].replace("\n", " "))
 
-        calls_raw = fetch_daily(bq, date.today() - timedelta(days=args.call_days))
-        calls = calls_rows(calls_raw, name_to_email, all_names, unmapped)
+        # Calling from BigQuery is no longer read (Amit, 17 Dec 2026: Google is being closed; calling was hidden on the
+        # dashboard). calls_daily keeps what it already has; the Calling Analytics dashboard is the place for calls.
+        calls: list[dict] = []
 
         # Write. Back-dated entries need nothing special: the whole Combined sheet is reloaded every run.
         store.upsert("roster", [{**r, "updated_at": datetime.now(timezone.utc).isoformat()} for r in roster], "email")
@@ -368,7 +367,6 @@ def main(argv: list[str] | None = None) -> int:
                                           None if full else [C.COMBINED_TAB], None)
         # the dashboard reads this daily summary; quick runs rebuild only the current FY (the only part they changed)
         detail["summary_rows"] = store.rpc("rebuild_rev_daily_from", {"p_from": None if full else C.CURRENT_FY_START.isoformat()})
-        store.upsert("calls_daily", calls, "call_date,email,dialler")
         if full:
             store.delete("unmapped_names", "rows=gte.0")
         else:
