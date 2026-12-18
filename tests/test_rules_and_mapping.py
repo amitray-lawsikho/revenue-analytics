@@ -277,3 +277,14 @@ def test_unchanged_rows_are_not_rewritten_and_prune_by_id():
     assert by["0"]["p_keep"] == ids[:2] and by["f"]["p_keep"] == ids[2:] and by["5"]["p_keep"] == []
     assert all(a["p_sheets"] == ["Combined"] and a["p_table"] == "revenue_txn" for a in by.values())
     assert n == 2
+
+
+def test_bootcamp_month_tabs():
+    """Amit, 18 Dec 2026: bootcamp joining fees come from the monthly tabs of "Bootcamp Joining 2026 - Revised";
+    a new month's tab is read without any change here."""
+    from etl import config as C
+    from etl.sheets import month_tabs
+    assert C.BOOTCAMP_SHEET_ID == "1VBYv6x8xWz4BmGZcyaZIVtw_eeG5j4uMcJBmFj7D9Fg"
+    titles = ["Total", "December 2026", "November 2026", "Sheet5", "July 2026", "DATA VALIDATION", "Do not touch",
+              " January  2027 ", "February 2027"]
+    assert month_tabs(titles) == ["July 2026", "November 2026", "December 2026", " January  2027 ", "February 2027"]

@@ -287,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     full = str(args.full).strip().lower() in ("1", "true", "yes")
 
-    from etl.sheets import read_tab
+    from etl.sheets import month_tabs, read_tab, tab_titles
     from etl.store import Store
 
     missing = [k for k in ("BQ_CREDENTIALS", "SUPABASE_SERVICE_KEY") if not os.environ.get(k, "").strip()]
@@ -335,8 +335,12 @@ def main(argv: list[str] | None = None) -> int:
         # Bootcamp joining fees, daily totals only. If the sheet can't be read, keep the totals already stored.
         boot_ok = False
         try:
-            raw = read_tab(sheets, C.BOOTCAMP_SHEET_ID, C.BOOTCAMP_TAB, C.REVENUE_COLUMNS, ("date", "fee_paid"))
+            tabs = month_tabs(tab_titles(sheets, C.BOOTCAMP_SHEET_ID))   # one tab per month, new ones picked up by themselves
+            if not tabs:
+                raise RuntimeError("no month tabs found in the Bootcamp Joining sheet")
+            raw = [r for t in tabs for r in read_tab(sheets, C.BOOTCAMP_SHEET_ID, t, C.REVENUE_COLUMNS, ("date", "fee_paid"))]
             boot = bootcamp_rows(raw, lambda d: d >= C.BOOTCAMP_START, load_id)
+            detail["bootcamp_tabs"] = tabs
             if boot:
                 rev += boot
                 boot_ok = True

@@ -58,3 +58,22 @@ def read_tab(svc, sheet_id: str, tab: str, wanted: dict[str, tuple[str, ...]], r
             break
         start = end + 1
     return rows
+
+
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+
+
+def month_tabs(titles: Iterable[str]) -> list[str]:
+    """Tabs named like a month and year ("December 2026", " january  2027 "), oldest first; any other tab is left out."""
+    import re
+    found = []
+    for t in titles:
+        m = re.fullmatch(r"\s*([A-Za-z]+)\s+(\d{4})\s*", t or "")
+        if m and m.group(1).lower() in MONTHS:
+            found.append(((int(m.group(2)), MONTHS.index(m.group(1).lower())), t))
+    return [t for _, t in sorted(found)]
+
+
+def tab_titles(svc, sheet_id: str) -> list[str]:
+    meta = svc.spreadsheets().get(spreadsheetId=sheet_id, fields="sheets.properties.title").execute()
+    return [s["properties"]["title"] for s in meta.get("sheets", [])]
