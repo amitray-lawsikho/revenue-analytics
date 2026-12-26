@@ -214,6 +214,37 @@ def test_latest_team_for_all_history():  # Amit, 28 Nov 2026 (replaces the 12 No
     ]
 
 
+def test_team_at_the_time_for_show_older_teams():  # Amit, 26 Dec 2026
+    from etl.refresh import build_monthwise, month_team
+    mw = build_monthwise([
+        {"email": "a@x.in", "name": "Asha Rao", "team": "Team Elite Calling", "vertical": "Uzair-Elite", "month": "01/03/2025"},
+        {"email": "a@x.in", "name": "Asha Rao", "team": "Changemakers", "vertical": "Team Mayur", "month": "01/07/2025"},
+        {"email": "", "name": "Old Person", "team": "US accounting - Closures", "vertical": "Deepanshi", "month": "01/05/2025"},
+    ])
+    assert month_team(mw, "a@x.in", "", date(2025, 3, 1))[0] == "Team Elite Calling"
+    assert month_team(mw, None, "asha rao", date(2025, 7, 1))[0] == "Changemakers"      # by name
+    assert month_team(mw, "a@x.in", "", date(2025, 5, 1)) is None                       # month not listed
+    roster, n2e, _ = build_roster(ROSTER)
+    by_email = {r["email"]: r for r in roster}
+    raw = [
+        {"_row": 2, "date": "05/03/2025", "caller": "Asha Rao", "fee_paid": "100", "enrollment": "New enrollment"},
+        {"_row": 3, "date": "09/03/2025", "caller": "Asha Rao", "fee_paid": "100", "enrollment": "New enrollment"},
+        {"_row": 4, "date": "05/07/2025", "caller": "Asha Rao", "fee_paid": "100", "enrollment": "New enrollment"},
+        {"_row": 5, "date": "05/12/2024", "caller": "Asha Rao", "fee_paid": "100", "enrollment": "New enrollment"},
+        {"_row": 6, "date": "05/05/2025", "caller": "Old Person", "fee_paid": "100", "enrollment": "New enrollment"},
+        {"_row": 7, "date": "05/05/2025", "caller": "Direct", "fee_paid": "100", "enrollment": "Other revenue",
+         "team": "Bootcamp - Direct", "vertical": "Direct"},
+    ]
+    hist: dict = {}
+    rows = revenue_rows(raw, "X", lambda d: True, n2e, by_email, "L1",
+                        defaultdict(lambda: {"rows": 0, "fee_paid": 0.0, "last_seen": None}), None, mw, None, hist)
+    assert [r["team"] for r in rows[:4]] == ["Elite"] * 4          # the stored team stays today's team
+    assert hist == {("Asha Rao", date(2025, 3, 1)): ("Team Elite Calling", "Team Uzair"),   # vertical renames apply
+                    ("Asha Rao", date(2025, 7, 1)): ("Changemakers", "Team Mayur"),
+                    ("Old Person", date(2025, 5, 1)): ("US accounting - Closures", "Team Deepanshi")}
+    # Dec 2024 is not in MonthwiseTeamList: no entry, the database shows it as 'Team not recorded'; Direct is never listed
+
+
 def test_student_dictionary_rows():
     """Student Dictionary (Amit, 17 Nov 2026): New enrollment and balance-payment rows keep name, phone (last 10 digits),
     email (lower case), Total fees paid (for Ops) and Course Price in a separate list (private table); other rows don't.

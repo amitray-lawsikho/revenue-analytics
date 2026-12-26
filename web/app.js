@@ -76,8 +76,11 @@ function preset(p) {
 /* ---------- data (one request per query) ---------- */
 async function rpcJson(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data || []; }
 const CACHE = new Map();   // same filters again = instant (cleared when new data arrives)
+// "Show older teams" (Amit, 26 Dec 2026): off = every payment under the caller's team today; on = under the team the caller
+// was in that month (MonthwiseTeamList), so a caller who moved shows once per team. Months not listed = "Team not recorded".
+const oldTeams = () => !!($("f-oldteams") && $("f-oldteams").checked);
 function agg(args) {
-  const a = { p_verticals: null, p_teams: null, p_status: null, p_callers: null, p_iit: false, ...args }, key = JSON.stringify(a);
+  const a = { p_verticals: null, p_teams: null, p_status: null, p_callers: null, p_iit: false, ...args, p_hist: oldTeams() }, key = JSON.stringify(a);
   if (!CACHE.has(key)) CACHE.set(key, rpcJson("rev_aggm_json", a).catch((e) => { CACHE.delete(key); throw e; }));
   return CACHE.get(key);
 }
@@ -494,7 +497,7 @@ async function renderLevel(r, seq, page) {
 
 /* ---------- courses ---------- */
 function courses(args) {
-  const a = { p_caller: null, p_verticals: null, p_teams: null, p_iit: false, p_rev_type: null, ...args };
+  const a = { p_caller: null, p_verticals: null, p_teams: null, p_iit: false, p_rev_type: null, ...args, p_hist: oldTeams() };
   delete a.p_status; delete a.p_callers;
   if (args.p_callers && args.p_callers.length === 1 && !a.p_caller) a.p_caller = args.p_callers[0];
   const key = "courses" + JSON.stringify(a);
@@ -603,7 +606,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".ms")) docume
 // Team / Vertical pickers list today's names (Teamlist, plus the Direct / Bootcamp Joining / Not assigned buckets); older names
 // only with "Show older names" ticked (Amit, 28 Nov 2026). A name already chosen stays listed.
 function isRecent(kind, d) {
-  const R = S.recent; if (!R || $("f-older").checked) return true;
+  const R = S.recent; if (!R || $("f-older").checked || oldTeams()) return true;   // older teams on: every team name of the time
   if (R.buckets.has(d.vertical)) return true;
   return kind === "vertical" ? R.verticals.has(d.vertical) : R.teams.has(d.team);
 }
@@ -750,9 +753,11 @@ function badgeOf(st) {
 }
 function clearFilters() {
   Object.values(S.sel).forEach((set) => set.clear());
-  $("f-status").value = ""; $("f-rtype").value = "all"; $("f-older").checked = false; $("drawer").hidden = true; $("sdrawer").hidden = true;
+  const hadOld = oldTeams();
+  $("f-status").value = ""; $("f-rtype").value = "all"; $("f-older").checked = false; $("f-oldteams").checked = false; $("drawer").hidden = true; $("sdrawer").hidden = true;
   S.st = { flag: "", q: "", pg: 0, size: 50 };
-  buildOptions(); setPreset("month");
+  if (hadOld) loadDims(); else buildOptions();
+  setPreset("month");
 }
 function markPreset(p) { S.preset = p; document.querySelectorAll("#presets button").forEach((b) => b.classList.toggle("on", b.dataset.p === p)); }
 function setPreset(p) { const [f, t, g] = preset(p); $("from").value = f; $("to").value = t; $("grain").value = g; $("fy").value = ""; markPreset(p); render(); }
@@ -807,7 +812,7 @@ $("theme").addEventListener("click", () => {
 /* ---------- auth + start ---------- */
 async function loadDims() {
   try {
-    const [dims, rec] = await Promise.all([rpcJson("rev_dims_json", {}), rpcJson("rev_recent_json", {}).catch(() => null)]);
+    const [dims, rec] = await Promise.all([rpcJson("rev_dims_json", oldTeams() ? { p_hist: true } : {}), rpcJson("rev_recent_json", {}).catch(() => null)]);
     S.dims = dims;
     S.recent = rec ? { teams: new Set(rec.teams), verticals: new Set(rec.verticals), buckets: new Set(rec.buckets) } : null;
     buildOptions();
@@ -862,6 +867,11 @@ $("f-rtype").addEventListener("change", () => { $("drawer").hidden = true; rende
 $("update").addEventListener("click", update);
 $("clear-filters").addEventListener("click", clearFilters);
 $("f-older").addEventListener("change", buildOptions);
+// team and vertical names differ between the two views, so the team / vertical choices are cleared when it changes
+$("f-oldteams").addEventListener("change", async () => {
+  S.sel.team.clear(); S.sel.vertical.clear(); $("drawer").hidden = true;
+  await loadDims(); render();
+});
 $("d-close").addEventListener("click", () => { $("drawer").hidden = true; });
 $("s-close").addEventListener("click", () => { $("sdrawer").hidden = true; });
 $("sdrawer").addEventListener("click", async (e) => {   // copy a phone / email to the clipboard

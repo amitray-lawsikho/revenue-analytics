@@ -111,6 +111,15 @@ def latest_team(idx: dict, email: str | None, raw_name: str) -> tuple[str, str] 
     return None
 
 
+def month_team(idx: dict, email: str | None, raw_name: str, month) -> tuple[str, str] | None:
+    """(team, vertical) the caller had in that month in MonthwiseTeamList (email first, then name); None if not listed.
+    For "Show older teams" on the dashboard (Amit, 26 Dec 2026)."""
+    for by_month in (idx["email"].get((email or "").lower()) or {}, idx["name"].get(norm_name(raw_name)) or {}):
+        if month in by_month:
+            return by_month[month]
+    return None
+
+
 def hash_secret(store) -> bytes:
     """Key for the keyed one-way customer codes. It lives only in the database (_rev_secret, service role), so the
     Leads Console lookup (lc_rev_match) codes identifiers the same way without the key ever leaving Supabase."""
@@ -122,11 +131,12 @@ def hash_secret(store) -> bytes:
 
 def revenue_rows(raw: list[dict], sheet: str, keep, name_to_email: dict[str, str], roster_by_email: dict[str, dict],
                  load_id: str, unmapped: dict, secret: bytes | None = None, monthwise: dict | None = None,
-                 students: list | None = None) -> list[dict]:
+                 students: list | None = None, hist: dict | None = None) -> list[dict]:
     """Every payment row whose date `keep(d)` accepts, credited by `attribute`. Rows without a readable date are skipped.
     Current callers keep today's Teamlist team/vertical; resigned callers take the latest MonthwiseTeamList one (all history).
     `students` (Student Dictionary) collects name / phone / email / Total fees paid / Course Price of New enrollment and
-    balance-payment rows, for the private table rev_student_txn."""
+    balance-payment rows, for the private table rev_student_txn. `hist` collects {(raw caller name, month): (team, vertical)},
+    the team each caller had in the payment's month, for the dashboard's "Show older teams" (table rev_hist_team)."""
     out = []
     for r in raw:
         d = parse_date(r.get("date"))
@@ -141,6 +151,12 @@ def revenue_rows(raw: list[dict], sheet: str, keep, name_to_email: dict[str, str
             tv = latest_team(monthwise, a["email"], raw_name)
             if tv:
                 a["team"], a["vertical"] = tv
+        if hist is not None and monthwise and a["caller_status"] in ("current", "resigned"):
+            m = d.replace(day=1)
+            if (raw_name, m) not in hist:
+                tv = month_team(monthwise, a["email"], raw_name, m)
+                if tv:
+                    hist[(raw_name, m)] = tv
         if a["caller_status"] == "resigned":
             u = unmapped[(a["caller"], "revenue")]
             u["rows"] += 1
@@ -320,8 +336,9 @@ def main(argv: list[str] | None = None) -> int:
         raw = read_tab(sheets, C.COMBINED_SHEET_ID, C.COMBINED_TAB, C.REVENUE_COLUMNS, need)
         secret = hash_secret(store)
         students: list[dict] = []   # Student Dictionary rows (private table)
+        hist: dict = {}             # team at the time of each payment month ("Show older teams")
         rev = revenue_rows(raw, C.COMBINED_TAB, lambda d: d >= C.CURRENT_FY_START, name_to_email, roster_by_email,
-                           load_id, unmapped, secret, monthwise, students)
+                           load_id, unmapped, secret, monthwise, students, hist)
         detail["combined_rows_without_date"] = sum(1 for r in raw if not parse_date(r.get("date")))
         detail["combined_rows_before_fy"] = sum(1 for r in raw if (d := parse_date(r.get("date"))) and d < C.CURRENT_FY_START)
         if not rev:
@@ -330,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
             for tab in C.CONSOLIDATED_TABS:
                 raw = read_tab(sheets, C.CONSOLIDATED_SHEET_ID, tab, C.REVENUE_COLUMNS, need)
                 rev += revenue_rows(raw, tab, lambda d: d < C.CURRENT_FY_START, name_to_email, roster_by_email,
-                                    load_id, unmapped, secret, monthwise, students)
+                                    load_id, unmapped, secret, monthwise, students, hist)
 
         # Bootcamp joining fees, daily totals only. If the sheet can't be read, keep the totals already stored.
         boot_ok = False
@@ -369,6 +386,12 @@ def main(argv: list[str] | None = None) -> int:
         store.upsert("rev_student_txn", without_load_id(students), "txn_id")
         detail["pruned_students"] = prune(store, "rev_student_txn", [r["txn_id"] for r in students],
                                           None if full else [C.COMBINED_TAB], None)
+        # team at the time (small table): a full run starts it afresh, a quick run updates the current FY's months
+        if full:
+            store.delete("rev_hist_team", "month=gte.1900-01-01")
+        store.upsert("rev_hist_team", [{"caller_name_raw": k[0], "month": k[1].isoformat(), "team": v[0], "vertical": v[1]}
+                                       for k, v in hist.items()], "caller_name_raw,month")
+        detail["hist_team_months"] = len(hist)
         # the dashboard reads this daily summary; quick runs rebuild only the current FY (the only part they changed)
         detail["summary_rows"] = store.rpc("rebuild_rev_daily_from", {"p_from": None if full else C.CURRENT_FY_START.isoformat()})
         if full:
