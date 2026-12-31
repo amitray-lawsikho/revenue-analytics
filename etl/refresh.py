@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
 from etl import config as C
-from etl.rules import clean_email, customer_key, is_student_payment, phone10, is_tracker_enrolment, fy_label, is_direct, is_iit, is_new_enrolment, norm_name, parse_amount, parse_date, revenue_type
+from etl.rules import clean_email, customer_key, is_student_payment, phone10, is_tracker_enrolment, fy_label, is_direct, is_iit, is_new_enrolment, norm_name, parse_amount, parse_date, revenue_type, shown_type
 
 IST = timezone(timedelta(hours=5, minutes=30))
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]   # BigQuery dropped (Amit, 17 Dec 2026: move off Google)
@@ -425,8 +425,8 @@ def main(argv: list[str] | None = None) -> int:
             m = by_month[r["txn_date"][:7]]
             m[0] += r["fee_paid"]
             m[1] += r["is_new_enrolment"]
-        detail["rev_type_current_fy"] = {t: round(sum(r["fee_paid"] for r in rev if r["rev_type"] == t and r["txn_date"] >= C.CURRENT_FY_START.isoformat()))
-                                         for t in ("calling", "collection", "other")}
+        detail["rev_type_current_fy"] = {t: round(sum(r["fee_paid"] for r in rev if shown_type(r["rev_type"], r["caller_status"], r["caller"]) == t and r["txn_date"] >= C.CURRENT_FY_START.isoformat()))
+                                         for t in ("calling", "collection", "direct", "other")}
         detail.update({
             "revenue_rows": len(rev), "call_rows": len(calls), "unmapped": len(unmapped),
             "fy": {fy: round(sum(r["fee_paid"] for r in rev if fy_label(date.fromisoformat(r["txn_date"])) == fy))

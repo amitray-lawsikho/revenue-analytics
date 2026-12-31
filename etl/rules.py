@@ -79,6 +79,15 @@ def revenue_type(enrollment: str | None) -> str:
     return "other"
 
 
+def shown_type(rev_type: str, caller_status: str | None, caller: str | None) -> str:
+    """The type the dashboard shows (Amit, 31 Dec 2026): "Bootcamp - Direct" = collection; every other Direct payment = direct,
+    a type of its own, unless its Enrollment is already a collection one. SQL twin: public._rev_shown_type."""
+    if caller_status != "direct" or rev_type == "collection":
+        return rev_type
+    n = norm_name(caller)
+    return "collection" if "bootcamp" in n and "bootcamp joining" not in n else "direct"
+
+
 def is_iit(course: str | None) -> bool:
     """IIT payment: course name contains 'IIT' or 'iHub' (any case; 'i-hub', 'i hub' too)."""
     return bool(_IIT.search(course or ""))

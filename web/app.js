@@ -10,7 +10,7 @@ const PAGES = {
   students: { title: "Student Dictionary", level: "students" },
 };
 const LEVELS = { vertical: "Vertical", team: "Team", caller: "Caller" };
-const MODES = { all: "Revenue (Fee paid)", calling: "Calling revenue", collection: "Collection revenue", other: "Other revenue", iit: "IIT revenue" };
+const MODES = { all: "Revenue (Fee paid)", calling: "Calling revenue", collection: "Collection revenue", direct: "Direct payments", other: "Other revenue", iit: "IIT revenue" };
 const COLLECTION_VERTICAL = /mayur|anmol/i;   // collection teams (Team Mayur, Team Anmol)
 const STATUS = { current: "",   // not written anywhere (Amit, 28 Nov 2026)
   resigned: "Resigned", direct: "Direct", "no caller": "No caller details" };
@@ -92,7 +92,7 @@ const enrLong = () => (mode() === "iit" ? "IIT sold" : "new enrolments");
 function vw(rows, m) {
   if (m === "all") return rows;
   return rows.map((r) => m === "iit" ? { ...r, revenue: +r.iit_rev, enrolments: +r.iit_sold, payments: +r.iit_pay }
-    : { ...r, revenue: +r[m + "_rev"], enrolments: m === "calling" ? +r.enrolments : 0 }).filter((r) => r.revenue || r.enrolments);
+    : { ...r, revenue: +r[m + "_rev"], enrolments: m === "calling" ? +r.calling_enrol : 0 }).filter((r) => r.revenue || r.enrolments);
 }
 const aggV = (args, m = mode()) => agg({ ...args, p_iit: m === "iit" }).then((rows) => vw(rows, m));
 /* Comparison period (docs/definitions.md): a preset compares with the period just before it (running periods: the same
@@ -129,7 +129,7 @@ function filters(level) {
   if (level === "caller") { f.p_status = $("f-status").value || null; f.p_callers = arr(S.sel.caller); }
   return f;
 }
-const SUMS = ["revenue", "enrolments", "payments", "calling_rev", "collection_rev", "other_rev", "iit_rev", "iit_enrol", "iit_bal", "iit_pay", "iit_sold"];
+const SUMS = ["revenue", "enrolments", "payments", "calling_rev", "collection_rev", "direct_rev", "other_rev", "iit_rev", "iit_enrol", "iit_bal", "iit_pay", "iit_sold"];
 const tot = (rows) => rows.reduce((a, r) => { SUMS.forEach((k) => (a[k] += Number(r[k] || 0))); return a; },
   Object.fromEntries(SUMS.map((k) => [k, 0])));
 
@@ -234,13 +234,10 @@ const sumRange = (days, a, b) => tot(days.filter((d) => d.period >= a && d.perio
 
 async function renderOverall(seq) {
   const today = istToday();
-  const ms0 = today.slice(0, 8) + "01", fs0 = fyStart(today), st = (f, t) => agg({ p_from: f, p_to: t, p_grain: "none", p_group: "status" });
-  const [days, dmC, dmP, dfC, dfP, fyStatus] = await Promise.all([
+  const [days, fyStatus] = await Promise.all([
     agg({ p_from: "2023-04-01", p_to: today, p_grain: "day", p_group: "none" }),
-    st(ms0, today), st(lastYear(ms0), lastYear(today)), st(fs0, today), st(lastYear(fs0), lastYear(today)),
     agg({ p_from: "2023-04-01", p_to: today, p_grain: "fy", p_group: "status" })]);
   if (seq !== S.seq) return;
-  const direct = (rows) => rows.filter((x) => x.status === "direct").reduce((a, x) => a + +x.revenue, 0);
   const curFy = fyOf(today), fys = [...new Set(days.map((d) => fyOf(d.period)))].sort();
   if (!fys.includes(curFy)) fys.push(curFy);
   const curMonth = +today.slice(5, 7), curDay = +today.slice(8, 10), mIdx = (curMonth + 8) % 12;
@@ -266,9 +263,9 @@ async function renderOverall(seq) {
   const fyPrevText = `${nice(lastYear(fs))} – ${nice(lastYear(today))}`;
   const typeCard = (label, fc, fp, mc, mp, hint) => kpi(`${label} · ${fyName(curFy)}`, money(fc), fc, fp, fyPrevText, `${nice(fs)} – ${nice(today)}`, "", hint);
   const fyType = new Map();
-  for (const x of fyStatus) { const y = +String(x.period).slice(0, 4), o = fyType.get(y) || { y, calling: 0, collection: 0, other: 0, direct: 0, total: 0 };
-    o.calling += +x.calling_rev; o.collection += +x.collection_rev; o.other += +x.other_rev; o.total += +x.revenue;
-    if (x.status === "direct") o.direct += +x.revenue; fyType.set(y, o); }
+  for (const x of fyStatus) { const y = +String(x.period).slice(0, 4), o = fyType.get(y) || { y, calling: 0, collection: 0, direct: 0, other: 0, total: 0 };
+    o.calling += +x.calling_rev; o.collection += +x.collection_rev; o.direct += +x.direct_rev; o.other += +x.other_rev; o.total += +x.revenue;
+    fyType.set(y, o); }
 
   $("page-sub").innerHTML = `All payments · every comparison uses <b>the same dates in earlier years</b>`;
   $("content").innerHTML = `
@@ -280,10 +277,10 @@ async function renderOverall(seq) {
     </section>
     <h4 class="section-h">Revenue by type</h4>
     <section class="kpis k4">
-      ${typeCard("Calling revenue", fCur.calling_rev, fPrev.calling_rev, mCur.calling_rev, mPrev.calling_rev, "Enrollment = New enrollment or New enrollment - balance payment")}
-      ${typeCard("Collection revenue", fCur.collection_rev, fPrev.collection_rev, mCur.collection_rev, mPrev.collection_rev, "Enrollment = Bootcamp collections - balance payments or Community collections - balance payments")}
-      ${typeCard("Other revenue", fCur.other_rev, fPrev.other_rev, mCur.other_rev, mPrev.other_rev, "Other revenue, blank Enrollment and older labels")}
-      ${typeCard("Direct payments", direct(dfC), direct(dfP), direct(dmC), direct(dmP), "Caller name Direct, Bootcamp - Direct, Bootcamp - Direct-International and the Bootcamp Joining sheet: payments with no caller. Part of the three types above.")}
+      ${typeCard("Calling revenue", fCur.calling_rev, fPrev.calling_rev, mCur.calling_rev, mPrev.calling_rev, "Enrollment = New enrollment or New enrollment - balance payment, except Direct and Bootcamp - Direct payments")}
+      ${typeCard("Collection revenue", fCur.collection_rev, fPrev.collection_rev, mCur.collection_rev, mPrev.collection_rev, "Enrollment = Bootcamp collections - balance payments or Community collections - balance payments, plus every Bootcamp - Direct payment")}
+      ${typeCard("Direct payments", fCur.direct_rev, fPrev.direct_rev, mCur.direct_rev, mPrev.direct_rev, "Caller name Direct (any Enrollment except collections) and the Bootcamp Joining sheet: payments with no caller. Not part of the other types.")}
+      ${typeCard("Other revenue", fCur.other_rev, fPrev.other_rev, mCur.other_rev, mPrev.other_rev, "Other revenue, blank Enrollment and older labels, except Direct payments")}
     </section>
     <section class="grid2">
       <div class="card"><div class="card-h"><h3>Revenue by financial year</h3><span class="muted small">Label = new enrolments · ${fyName(curFy)} in progress</span></div>
@@ -296,10 +293,10 @@ async function renderOverall(seq) {
           list.map((x, i) => ({ ...x, n: fyName(x.y), g: i && x.y !== curFy ? change(x.revenue, list[i - 1].revenue) : null, gs: i ? change(x.ytdRev, list[i - 1].ytdRev) : null })))}</div>
         <p class="note">Full-year growth stays blank for ${fyName(curFy)} until the year ends; read the same-dates columns.</p></div>
     </section>
-    <section class="card"><div class="card-h"><h3>Revenue type by financial year</h3><span class="muted small">Calling + Collection + Other = total · Direct payments sit inside these types</span></div>
+    <section class="card"><div class="card-h"><h3>Revenue type by financial year</h3><span class="muted small">Calling + Collection + Direct + Other = total</span></div>
       <div class="table-wrap">${table([{ h: "Financial year", k: "n", l: 1 }, { h: "Calling", f: (x) => money(x.calling) }, { h: "Calling share", f: (x) => pct(x.calling / (x.total || 1)) },
         { h: "Collection", f: (x) => money(x.collection) }, { h: "Collection share", f: (x) => pct(x.collection / (x.total || 1)) },
-        { h: "Other", f: (x) => money(x.other) }, { h: "Total", f: (x) => money(x.total) }, { h: "Direct payments", f: (x) => money(x.direct) }],
+        { h: "Direct payments", f: (x) => money(x.direct) }, { h: "Other", f: (x) => money(x.other) }, { h: "Total", f: (x) => money(x.total) }],
         [...fyType.values()].sort((a, b) => a.y - b.y).map((x) => ({ ...x, n: fyName(x.y) + (x.y === curFy ? " (so far)" : "") })))}</div></section>
     <section class="card"><div class="card-h"><h3>${fyName(curFy)} month by month, compared with earlier years</h3>
       <span class="muted small">Gold = ${fyName(curFy)} · number on each bar = new enrolments of that year</span></div>
@@ -349,7 +346,7 @@ async function renderLevel(r, seq, page) {
   let rows = cur.map((x) => { const l = lyBy.get(k(x));
     return { key: k(x), vertical: x.vertical, team: x.team, caller: x.caller, status: x.caller_status,
       revenue: +x.revenue, enrolments: +x.enrolments, payments: +x.payments, ly_revenue: l ? +l.revenue : 0, ly_enrolments: l ? +l.enrolments : 0,
-      calling_rev: +x.calling_rev, collection_rev: +x.collection_rev, other_rev: +x.other_rev, iit_bal: +x.iit_bal, ly_iit_bal: l ? +l.iit_bal : 0 }; });
+      calling_rev: +x.calling_rev, collection_rev: +x.collection_rev, direct_rev: +x.direct_rev, other_rev: +x.other_rev, iit_bal: +x.iit_bal, ly_iit_bal: l ? +l.iit_bal : 0 }; });
   const c = tot(rows), pTot = tot(ly), all = c.revenue || 1;
   rows.forEach((x) => { x.share = x.revenue / all; x.change = change(x.revenue, x.ly_revenue); });
   rows.sort((a, b) => S.sort.dir * (((a[S.sort.k] ?? -Infinity) > (b[S.sort.k] ?? -Infinity)) ? 1 : -1));
@@ -382,7 +379,7 @@ async function renderLevel(r, seq, page) {
     ...(hasEnr ? [{ h: isIit ? "IIT sold" : "New enrolments", k: "enrolments", f: (x) => num(x.enrolments) }] : []));
   if (isIit) cols.push({ h: "IIT balance payments", k: "iit_bal", f: (x) => num(x.iit_bal) }, { h: "IIT payments", k: "payments", f: (x) => num(x.payments) });
   if (m === "all") cols.push({ h: "Calling", k: "calling_rev", f: (x) => money(x.calling_rev) }, { h: "Collection", k: "collection_rev", f: (x) => money(x.collection_rev) },
-    { h: "Other", k: "other_rev", f: (x) => money(x.other_rev) });
+    { h: "Direct", k: "direct_rev", f: (x) => money(x.direct_rev) }, { h: "Other", k: "other_rev", f: (x) => money(x.other_rev) });
   if (!isCaller && m === "all") cols.push({ h: "Payments", k: "payments", f: (x) => num(x.payments) });
   cols.push({ h: "Share", k: "share", f: (x) => pct(x.share) },
     ...(r.cmp ? [{ h: `Revenue ${r.cmpShort}`, k: "ly_revenue", f: (x) => money(x.ly_revenue) },
@@ -390,7 +387,7 @@ async function renderLevel(r, seq, page) {
       { h: "Change", k: "change", f: (x) => chHtml(x.change) }] : []));
   const totalRow = { _total: 1, _i: -1, caller: "Total", team: lvl === "team" ? "Total" : "", vertical: lvl === "vertical" ? "Total" : "",
     revenue: c.revenue, enrolments: c.enrolments, payments: c.payments, share: 1, ly_revenue: pTot.revenue, ly_enrolments: pTot.enrolments, change: change(c.revenue, pTot.revenue),
-    calling_rev: c.calling_rev, collection_rev: c.collection_rev, other_rev: c.other_rev, iit_bal: c.iit_bal };
+    calling_rev: c.calling_rev, collection_rev: c.collection_rev, direct_rev: c.direct_rev, other_rev: c.other_rev, iit_bal: c.iit_bal };
 
   // vertical/team trend: one bar per group (every vertical; the 10 biggest teams + Others)
   const bigKeys = (lvl === "vertical" ? byRev : top.slice(0, 10)).map((x) => x.key), grp = new Map();
@@ -430,7 +427,8 @@ async function renderLevel(r, seq, page) {
       ${enrLabel ? kpi(enrLabel, num(c.enrolments), c.enrolments, pTot.enrolments, prevText, curText, isIit ? "Unique customers (phone, else email) per IIT / iHub course, any payment type, counted for each caller who took a payment" : "") : ""}
       ${isIit ? kpi("IIT balance payments", num(c.iit_bal), c.iit_bal, pTot.iit_bal, prevText, curText, "New enrollment - balance payments with an IIT / iHub course (upgrades)") : ""}
       ${m === "all" ? kpi("Calling revenue", money(c.calling_rev), c.calling_rev, pTot.calling_rev, prevText, curText) +
-        kpi("Collection revenue", money(c.collection_rev), c.collection_rev, pTot.collection_rev, prevText, curText) : ""}
+        kpi("Collection revenue", money(c.collection_rev), c.collection_rev, pTot.collection_rev, prevText, curText) +
+        kpi("Direct payments", money(c.direct_rev), c.direct_rev, pTot.direct_rev, prevText, curText) : ""}
       ${kpi(`${page.label}s with ${isIit ? "IIT revenue" : "revenue"}`, num(rows.filter((x) => x.revenue > 0).length), null, null, "", curText)}
     </section>
     ${iitSplit}
@@ -513,7 +511,7 @@ function joinLy(cur, ly, lvl) {
   const k = keyOf[lvl], lyBy = new Map(ly.map((x) => [k(x), x]));
   return cur.map((x) => { const l = lyBy.get(k(x)) || {};
     return { key: k(x), vertical: x.vertical, team: x.team, caller: x.caller, status: x.caller_status, revenue: +x.revenue, enrolments: +x.enrolments,
-      payments: +x.payments, calling_rev: +x.calling_rev, collection_rev: +x.collection_rev, other_rev: +x.other_rev, iit_bal: +x.iit_bal,
+      payments: +x.payments, calling_rev: +x.calling_rev, collection_rev: +x.collection_rev, direct_rev: +x.direct_rev, other_rev: +x.other_rev, iit_bal: +x.iit_bal,
       ly_revenue: +(l.revenue || 0), ly_enrolments: +(l.enrolments || 0), change: change(+x.revenue, +(l.revenue || 0)) }; })
     .sort((p, q) => q.revenue - p.revenue);
 }
@@ -529,7 +527,7 @@ async function openDetail(x, lvl) {
   $("d-kpis").innerHTML = kpi(MODES[m], money(x.revenue), x.revenue, x.ly_revenue, ly) +
     (m === "all" || m === "calling" || m === "iit" ? kpi(m === "iit" ? "IIT sold" : "New enrolments", num(x.enrolments), x.enrolments, x.ly_enrolments, ly) : "") +
     (m === "all" ? kpi("Revenue by type", `<span class="num" style="font-size:18px">Calling ${rupees(x.calling_rev)}</span>`, null, null, "", "",
-      `Collection <b>${rupees(x.collection_rev)}</b> · Other <b>${rupees(x.other_rev)}</b>`) : "") +
+      `Collection <b>${rupees(x.collection_rev)}</b> · Direct <b>${rupees(x.direct_rev)}</b> · Other <b>${rupees(x.other_rev)}</b>`) : "") +
     (m === "iit" ? kpi("IIT balance payments", num(x.iit_bal), null, null, "") : "");
   $("d-grain").innerHTML = Object.entries(GRAINS).map(([g, t]) => `<button data-g="${g}" class="${S.dgrain === g ? "on" : ""}">${t}</button>`).join("");
   $("d-back").hidden = !(S.dstack || []).length;
@@ -542,7 +540,7 @@ async function openDetail(x, lvl) {
   if (lvl === "caller") { f.p_status = x.status; f.p_callers = [x.caller]; }
   const [trend, cs, kc, kl] = await Promise.all([
     aggV({ p_from: r.from, p_to: r.to, p_grain: tg, p_group: "none", ...f }, m),
-    courses({ p_from: r.from, p_to: r.to, ...f, p_iit: m === "iit", p_rev_type: ["calling", "collection", "other"].includes(m) ? m : null }).catch((e) => ({ error: e })),
+    courses({ p_from: r.from, p_to: r.to, ...f, p_iit: m === "iit", p_rev_type: ["calling", "collection", "direct", "other"].includes(m) ? m : null }).catch((e) => ({ error: e })),
     kid ? aggV({ p_from: r.from, p_to: r.to, p_grain: "none", p_group: kid, ...f }, m) : null,
     kid ? prevAgg(r, { p_grain: "none", p_group: kid, ...f }, m) : null,
   ]);
