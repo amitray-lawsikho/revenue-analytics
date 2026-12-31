@@ -39,6 +39,9 @@ COMBINED_TAB = "Combined"
 # builds Combined there and leaves the columns below in this private Storage file; the Google sheet is not read after this day.
 COMBINED_GOOGLE_UNTIL = date.fromisoformat(os.environ.get("COMBINED_GOOGLE_UNTIL", "2026-12-31"))
 COMBINED_FILE = "sheets/combined.csv.gz"
+# Teamlist and MonthwiseTeamList come from Zoho after the same day (filled there from the Sales Team Reports, job "team" of that repo).
+TEAM_FILE = "sheets/teamlist.csv.gz"
+MONTHWISE_FILE = "sheets/monthwise.csv.gz"
 
 CONSOLIDATED_SHEET_ID = os.environ.get("CONSOLIDATED_SHEET_ID", "14NJJpwgArsLE5D0aVxC05fnd4CwM83Iz6XomVHfDGxk")
 CONSOLIDATED_TABS = ("Apr2023-Mar2024", "Apr2024-Mar2025", "Apr2025-Mar2026")
