@@ -89,6 +89,7 @@ input:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px var
 .side nav a.on { color: var(--gold-2); background: var(--gold-soft); border-color: var(--line); }
 .side nav a.on svg { color: var(--gold); }
 .side-foot { margin-top: auto; display: grid; gap: 9px; }
+.sales-box { display: grid; gap: 6px; } .sales-box[hidden] { display: none; }
 .side-row { display: flex; gap: 8px; } .side-row .btn { flex: 1; }
 .credit { font-size: 11px; color: var(--faint); line-height: 1.55; padding-top: 10px; border-top: 1px solid var(--line); }
 .credit a { color: var(--gold); text-decoration: none; }

@@ -799,6 +799,38 @@ async function update() {
   setTimeout(poll, 30000);
 }
 
+/* ---------- Update Sales Team Reports (Amit, 31 Dec 2026) ----------
+   Fills the Zoho sales sheets from the payments portal; this dashboard's figures do not change. Shown only to people ticked in the
+   portal (People and access > Revenue Analytics); the edge function sales-update checks the tick again before every run. */
+const SALES_UPDATE = "https://ybkldfcilvibryoxcuvq.supabase.co/functions/v1/sales-update";
+let SALES_TIMER = 0;
+async function salesCall(action) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(SALES_UPDATE, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token || ""}` }, body: JSON.stringify({ action }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+function showSales(st) {
+  $("sales-box").hidden = !st?.can; if (!st?.can) return;
+  const t = st.finished && new Date(st.finished).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  $("sales-update").disabled = !!st.running;
+  $("sales-msg").innerHTML = st.running ? "Updating the sales sheets. This takes about 5–10 minutes…"
+    : st.refused ? `<span class="down">The update could not be started. Try again later.</span>`
+    : !t ? "" : st.ok ? `Sales sheets updated ${t} IST` : `<span class="down">Last sales sheet update failed ${t} IST</span>`;
+  clearTimeout(SALES_TIMER);
+  if (st.running) SALES_TIMER = setTimeout(checkSales, 30000);
+}
+async function checkSales() {
+  try { showSales((await salesCall("status")).status); }
+  catch (_) { if (!$("sales-box").hidden) SALES_TIMER = setTimeout(checkSales, 60000); }   // not shown yet: stays hidden
+}
+async function runSales() {
+  $("sales-update").disabled = true; $("sales-msg").textContent = "Starting…";
+  try { showSales((await salesCall("run")).status); }
+  catch (e) { $("sales-msg").textContent = e.message; $("sales-update").disabled = false; }
+}
+
 /* ---------- theme ---------- */
 const SUN = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
 const MOON = `<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
@@ -844,6 +876,7 @@ async function start() {
   $("auth").hidden = true; $("app").hidden = false; fillMe(session.user.email);
   // Update data for this dashboard's admins only (Amit, 25 Nov 2026); viewers see when the data was updated
   sb.rpc("rev_can_update").then(({ data }) => { $("update").hidden = !data; });
+  checkSales();
   // Student Dictionary shows student contacts: only emails listed in allowed_users see it
   const { data: canStudents } = await sb.rpc("can_see_students");
   document.querySelectorAll('[data-page="students"]').forEach((a) => { a.hidden = !canStudents; a.previousElementSibling?.classList.contains("nav-h") && (a.previousElementSibling.hidden = !canStudents); });
@@ -865,6 +898,7 @@ $("grain").addEventListener("change", render);
 $("f-status").addEventListener("change", () => { buildOptions(); render(); });
 $("f-rtype").addEventListener("change", () => { $("drawer").hidden = true; render(); });
 $("update").addEventListener("click", update);
+$("sales-update").addEventListener("click", runSales);
 $("clear-filters").addEventListener("click", clearFilters);
 $("f-older").addEventListener("change", buildOptions);
 // team and vertical names differ between the two views, so the team / vertical choices are cleared when it changes

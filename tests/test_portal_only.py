@@ -29,3 +29,12 @@ def test_update_button_admins_only():
     assert '<button id="update" class="btn primary block" hidden>' in root.joinpath("web", "index.html").read_text()
     assert 'sb.rpc("rev_can_update")' in root.joinpath("web", "app.js").read_text()
     assert "role !== 'admin'" in root.joinpath("supabase", "functions", "portal-sync", "index.ts").read_text()
+
+
+def test_sales_button_only_for_ticked_people():
+    """Amit, 31 Dec 2026: Update Sales Team Reports sits above Update data, hidden until the server says this person is ticked."""
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert '<div id="sales-box" class="sales-box" hidden>' in html
+    assert html.index('id="sales-update"') < html.index('id="update"')
+    assert '$("sales-box").hidden = !st?.can' in js and "functions/v1/sales-update" in js
