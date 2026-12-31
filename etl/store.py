@@ -45,5 +45,17 @@ class Store:
         # a function that returns void answers with an empty body: that is success, not a JSON error (9 Dec 2026)
         return r.json() if r.content.strip() else None
 
+    def download(self, path: str) -> tuple[bytes, str]:
+        """A file of a private Storage bucket and the time it was last written."""
+        url = self.url.replace("/rest/v1/", "/storage/v1/object/") + path
+        for attempt in range(3):
+            r = requests.get(url, headers={k: v for k, v in self.headers.items() if k != "Content-Type"}, timeout=120)
+            if r.status_code < 500:
+                break
+            time.sleep(2 ** attempt)
+        if r.status_code >= 300:
+            raise RuntimeError(f"Supabase Storage {path} -> {r.status_code}: {r.text[:200]}")
+        return r.content, r.headers.get("Last-Modified", "")
+
     def insert(self, table: str, rows: list[dict]) -> None:
         self._call("POST", table, headers={"Prefer": "return=minimal"}, data=json.dumps(rows, default=str))

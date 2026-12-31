@@ -60,6 +60,21 @@ def read_tab(svc, sheet_id: str, tab: str, wanted: dict[str, tuple[str, ...]], r
     return rows
 
 
+def read_file(data: bytes, wanted: dict[str, tuple[str, ...]], required: Iterable[str]) -> list[dict]:
+    """The same rows from a gzipped CSV of the tab (Combined on Zoho)."""
+    import csv
+    import gzip
+    import io
+    table = csv.reader(io.StringIO(gzip.decompress(data).decode("utf-8")))
+    cols = find_columns(next(table, []), wanted, required)
+    rows = []
+    for n, line in enumerate(table, 2):
+        row = {f: (line[i] if i < len(line) else "") for f, i in cols.items()}
+        if any(v.strip() for v in row.values()):
+            rows.append({**row, "_row": n})
+    return rows
+
+
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 
 

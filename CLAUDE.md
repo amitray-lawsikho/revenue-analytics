@@ -14,6 +14,10 @@ by day, week, month and financial year, compared with the same dates last year. 
   functions rev_aggm_json / rev_dims_json / rev_coursesm (revenue + IIT pages), request_refresh (Update button; Revenue admins only via `rev_can_update`, Amit 25 Nov 2026), _dispatch_refresh + pg_cron jobs
   (09:00 full and 11:35 IST; 17:00 and 23:00 dropped 22 Dec 2026 to stay inside the GitHub free minutes, Amit) using the Vault secret github_token; get_perf/get_courses (calling, unused). Change schema with a migration, keep RLS on.
 
+- Combined from Zoho (Amit, 31 Dec 2026: nothing is typed on Google from 1 Jan 2027): after `COMBINED_GOOGLE_UNTIL` the refresh reads the private Storage file
+  `sheets/combined.csv.gz`, left by the job `mirror revenue` of daily_sales_scheduled_automation (08:45, 11:20 IST and later), instead of the Google sheet. Until then `zoho_check` in
+  refresh_log compares both. Teamlist, MonthwiseTeamList, the Consolidated FY tabs and Bootcamp Joining are still read from Google.
+
 ## Rules
 - Student Dictionary (Amit, 17 Nov 2026): student name, phone (last 10 digits), email, Total fees paid (for Ops) and Course Price of New enrollment
   and balance rows are stored only in private tables `rev_student_txn` / `rev_student` / `rev_student_course` (RLS on, no policies), rebuilt by

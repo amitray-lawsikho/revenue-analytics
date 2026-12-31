@@ -35,6 +35,11 @@ VERTICAL_RENAMES = {
 COMBINED_SHEET_ID = os.environ.get("COMBINED_SHEET_ID", "1fFdwIWzS_JOcDLQ8ZP0BlNUm__OTW2vT99JB9hDukJA")
 COMBINED_TAB = "Combined"
 
+# From 1 Jan 2027 payments are typed on Zoho only (Amit, 31 Dec 2026). The job "zoho-revenue" of daily_sales_scheduled_automation
+# builds Combined there and leaves the columns below in this private Storage file; the Google sheet is not read after this day.
+COMBINED_GOOGLE_UNTIL = date.fromisoformat(os.environ.get("COMBINED_GOOGLE_UNTIL", "2026-12-31"))
+COMBINED_FILE = "sheets/combined.csv.gz"
+
 CONSOLIDATED_SHEET_ID = os.environ.get("CONSOLIDATED_SHEET_ID", "14NJJpwgArsLE5D0aVxC05fnd4CwM83Iz6XomVHfDGxk")
 CONSOLIDATED_TABS = ("Apr2023-Mar2024", "Apr2024-Mar2025", "Apr2025-Mar2026")
 

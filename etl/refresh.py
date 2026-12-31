@@ -303,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     full = str(args.full).strip().lower() in ("1", "true", "yes")
 
-    from etl.sheets import month_tabs, read_tab, tab_titles
+    from etl.sheets import month_tabs, read_file, read_tab, tab_titles
     from etl.store import Store
 
     missing = [k for k in ("BQ_CREDENTIALS", "SUPABASE_SERVICE_KEY") if not os.environ.get(k, "").strip()]
@@ -333,12 +333,28 @@ def main(argv: list[str] | None = None) -> int:
 
         unmapped: dict = defaultdict(lambda: {"rows": 0, "fee_paid": 0.0, "last_seen": None})
         need = ("date", "fee_paid", "caller", "enrollment")
-        raw = read_tab(sheets, C.COMBINED_SHEET_ID, C.COMBINED_TAB, C.REVENUE_COLUMNS, need)
+        if datetime.now(IST).date() > C.COMBINED_GOOGLE_UNTIL:      # typed on Zoho from then on
+            data, detail["combined_file_written"] = store.download(C.COMBINED_FILE)
+            raw = read_file(data, C.REVENUE_COLUMNS, need)
+            detail["combined_from"] = "zoho"
+        else:
+            raw = read_tab(sheets, C.COMBINED_SHEET_ID, C.COMBINED_TAB, C.REVENUE_COLUMNS, need)
         secret = hash_secret(store)
         students: list[dict] = []   # Student Dictionary rows (private table)
         hist: dict = {}             # team at the time of each payment month ("Show older teams")
         rev = revenue_rows(raw, C.COMBINED_TAB, lambda d: d >= C.CURRENT_FY_START, name_to_email, roster_by_email,
                            load_id, unmapped, secret, monthwise, students, hist)
+        if detail.get("combined_from") != "zoho":      # until the change-over: would the Zoho file give the same payments?
+            try:
+                data, written = store.download(C.COMBINED_FILE)
+                other = revenue_rows(read_file(data, C.REVENUE_COLUMNS, need), C.COMBINED_TAB, lambda d: d >= C.CURRENT_FY_START, name_to_email,
+                                     roster_by_email, load_id, defaultdict(lambda: {"rows": 0, "fee_paid": 0.0, "last_seen": None}), secret, monthwise)
+                a, b = {r["id"]: r for r in rev}, {r["id"]: r for r in other}
+                detail["zoho_check"] = {"written": written, "google": len(a), "zoho": len(b), "same_id": len(a.keys() & b.keys()),
+                                        "other_values": sum(a[k] != b[k] for k in a.keys() & b.keys()),
+                                        "revenue_difference": round(sum(r["fee_paid"] for r in other) - sum(r["fee_paid"] for r in rev))}
+            except Exception as exc:  # noqa: BLE001 - a comparison only
+                detail["zoho_check"] = f"{type(exc).__name__}: {exc}"[:200]
         detail["combined_rows_without_date"] = sum(1 for r in raw if not parse_date(r.get("date")))
         detail["combined_rows_before_fy"] = sum(1 for r in raw if (d := parse_date(r.get("date"))) and d < C.CURRENT_FY_START)
         if not rev:
