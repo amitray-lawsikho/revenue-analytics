@@ -2,7 +2,6 @@
 import csv
 import gzip
 import io
-from datetime import date
 
 import pytest
 
@@ -31,5 +30,5 @@ def test_a_file_without_the_needed_columns_stops_the_run():
         read_file(packed([["Date", "Name"], ["x", "y"]]), C.REVENUE_COLUMNS, NEED)
 
 
-def test_google_is_read_up_to_the_last_day_of_2026():
-    assert C.COMBINED_GOOGLE_UNTIL == date(2026, 12, 31)
+def test_nothing_reads_the_old_google_sheets():
+    assert not hasattr(C, "COMBINED_SHEET_ID") and not hasattr(C, "TEAM_SHEET_ID")

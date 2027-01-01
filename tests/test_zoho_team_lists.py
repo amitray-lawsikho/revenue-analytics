@@ -4,7 +4,7 @@ import gzip
 import io
 
 from etl import config as C
-from etl.refresh import build_monthwise, build_roster, rows_differ
+from etl.refresh import build_monthwise, build_roster
 from etl.sheets import read_file
 
 
@@ -20,7 +20,4 @@ def test_the_zoho_files_give_the_same_lists():
     assert team[0]["name"] == "Asha" and len(build_roster(team)[2]) == 1
     head = ["Email id", "Academic Counselor/TL/ATL", "Caller Name", "Team Name", "Vertical", "Analyst", "Status", "Target", "Month"]
     zoho = read_file(packed([head, ["asha@x", "AC", "Asha", "Elite", "Team Uzair", "An", "Active", "5", "01/12/2026"]]), C.MONTHWISE_COLUMNS, ("name", "vertical", "month"))
-    google = [{**zoho[0], "month": "2026-12-01", "name": "ASHA ", "_row": 9}]
     assert [str(m) for m in build_monthwise(zoho)["email"]["asha@x"]] == ["2026-12-01"]
-    assert rows_differ(google, zoho) == 0
-    assert rows_differ(google, [{**zoho[0], "team": "ID"}]) == 2

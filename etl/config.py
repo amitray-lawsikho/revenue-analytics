@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 from datetime import date
 
-TEAM_SHEET_ID = os.environ.get("TEAM_SHEET_ID", "1OHn0KIS01NzmOiEID12j11G4ZhzeCiSe1X5KKNpLXns")
 TEAM_TAB = "Teamlist"
 
 # Latest team for all history (Amit, 28 Nov 2026; replaces the 12 Nov team-by-month rule): a resigned caller takes the team/vertical
@@ -32,14 +31,12 @@ VERTICAL_RENAMES = {
     "Deepanshi": "Team Deepanshi",
 }
 
-COMBINED_SHEET_ID = os.environ.get("COMBINED_SHEET_ID", "1fFdwIWzS_JOcDLQ8ZP0BlNUm__OTW2vT99JB9hDukJA")
 COMBINED_TAB = "Combined"
 
-# From 1 Jan 2027 payments are typed on Zoho only (Amit, 31 Dec 2026). The job "zoho-revenue" of daily_sales_scheduled_automation
-# builds Combined there and leaves the columns below in this private Storage file; the Google sheet is not read after this day.
-COMBINED_GOOGLE_UNTIL = date.fromisoformat(os.environ.get("COMBINED_GOOGLE_UNTIL", "2026-12-31"))
+# Since 1 Jan 2027 payments are typed on Zoho only (Amit, 31 Dec 2026). The job `mirror revenue` of daily_sales_scheduled_automation
+# builds Combined there and leaves the columns below in this private Storage file.
 COMBINED_FILE = "sheets/combined.csv.gz"
-# Teamlist and MonthwiseTeamList come from Zoho after the same day (filled there from the Sales Team Reports, job "team" of that repo).
+# Teamlist and MonthwiseTeamList come from Zoho too (filled there from the Sales Team Reports, job "team" of that repo).
 TEAM_FILE = "sheets/teamlist.csv.gz"
 MONTHWISE_FILE = "sheets/monthwise.csv.gz"
 

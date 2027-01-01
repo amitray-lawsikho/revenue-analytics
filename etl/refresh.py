@@ -12,7 +12,7 @@ import re
 import json
 import os
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
@@ -79,14 +79,6 @@ def attribute(raw_name: str, sheet_team: str, sheet_vertical: str, name_to_email
                 "team": st or NOT_ASSIGNED, "vertical": sv or NOT_ASSIGNED}
     return {"email": None, "caller": re.sub(r"\s+", " ", raw), "caller_status": "resigned",
             "team": st or UNKNOWN_TEAM, "vertical": sv or UNKNOWN_TEAM}
-
-
-def rows_differ(a: list[dict], b: list[dict]) -> int:
-    """How many rows are only in one of two readings of a team list (dates compared as dates, capitals and spaces ignored)."""
-    def key(r):
-        return tuple(str(parse_date(v)) if f == "month" else " ".join(str(v or "").split()).lower() for f, v in sorted(r.items()) if f != "_row")
-    x, y = Counter(map(key, a)), Counter(map(key, b))
-    return sum((x - y).values()) + sum((y - x).values())
 
 
 def build_monthwise(rows: list[dict]) -> dict:
@@ -324,20 +316,11 @@ def main(argv: list[str] | None = None) -> int:
     detail: dict = {"load_id": load_id, "full": full}
     try:
         sheets = _clients()
-        on_zoho = datetime.now(IST).date() > C.COMBINED_GOOGLE_UNTIL      # nothing is kept up to date on Google from then on
 
         def team_rows(tab, file, columns, need):
-            """A team list tab; until the change-over from Google, with the number of rows that differ on Zoho in the log."""
-            if on_zoho:
-                data, detail[f"{tab}_file_written"] = store.download(file)
-                return read_file(data, columns, need)
-            rows = read_tab(sheets, C.TEAM_SHEET_ID, tab, columns, need)
-            try:
-                other = read_file(store.download(file)[0], columns, need)
-                detail[f"{tab}_zoho_check"] = {"google": len(rows), "zoho": len(other), "differ": rows_differ(rows, other)}
-            except Exception as e:      # only a check: it never stops the refresh
-                detail[f"{tab}_zoho_check"] = {"failed": type(e).__name__}
-            return rows
+            """A team list: the file the job `team` of daily_sales_scheduled_automation leaves (Zoho; Google until 31 Dec 2026)."""
+            data, detail[f"{tab}_file_written"] = store.download(file)
+            return read_file(data, columns, need)
 
         roster_raw = team_rows(C.TEAM_TAB, C.TEAM_FILE, C.ROSTER_COLUMNS, ("email", "name", "vertical"))
         roster, name_to_email, all_names = build_roster(roster_raw)
@@ -356,28 +339,14 @@ def main(argv: list[str] | None = None) -> int:
 
         unmapped: dict = defaultdict(lambda: {"rows": 0, "fee_paid": 0.0, "last_seen": None})
         need = ("date", "fee_paid", "caller", "enrollment")
-        if on_zoho:      # typed on Zoho from then on
-            data, detail["combined_file_written"] = store.download(C.COMBINED_FILE)
-            raw = read_file(data, C.REVENUE_COLUMNS, need)
-            detail["combined_from"] = "zoho"
-        else:
-            raw = read_tab(sheets, C.COMBINED_SHEET_ID, C.COMBINED_TAB, C.REVENUE_COLUMNS, need)
+        data, detail["combined_file_written"] = store.download(C.COMBINED_FILE)      # typed on Zoho since 1 Jan 2027
+        raw = read_file(data, C.REVENUE_COLUMNS, need)
+        detail["combined_from"] = "zoho"
         secret = hash_secret(store)
         students: list[dict] = []   # Student Dictionary rows (private table)
         hist: dict = {}             # team at the time of each payment month ("Show older teams")
         rev = revenue_rows(raw, C.COMBINED_TAB, lambda d: d >= C.CURRENT_FY_START, name_to_email, roster_by_email,
                            load_id, unmapped, secret, monthwise, students, hist)
-        if detail.get("combined_from") != "zoho":      # until the change-over: would the Zoho file give the same payments?
-            try:
-                data, written = store.download(C.COMBINED_FILE)
-                other = revenue_rows(read_file(data, C.REVENUE_COLUMNS, need), C.COMBINED_TAB, lambda d: d >= C.CURRENT_FY_START, name_to_email,
-                                     roster_by_email, load_id, defaultdict(lambda: {"rows": 0, "fee_paid": 0.0, "last_seen": None}), secret, monthwise)
-                a, b = {r["id"]: r for r in rev}, {r["id"]: r for r in other}
-                detail["zoho_check"] = {"written": written, "google": len(a), "zoho": len(b), "same_id": len(a.keys() & b.keys()),
-                                        "other_values": sum(a[k] != b[k] for k in a.keys() & b.keys()),
-                                        "revenue_difference": round(sum(r["fee_paid"] for r in other) - sum(r["fee_paid"] for r in rev))}
-            except Exception as exc:  # noqa: BLE001 - a comparison only
-                detail["zoho_check"] = f"{type(exc).__name__}: {exc}"[:200]
         detail["combined_rows_without_date"] = sum(1 for r in raw if not parse_date(r.get("date")))
         detail["combined_rows_before_fy"] = sum(1 for r in raw if (d := parse_date(r.get("date"))) and d < C.CURRENT_FY_START)
         if not rev:

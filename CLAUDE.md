@@ -4,7 +4,7 @@ Revenue Metrics (overall, vertical, team, caller) for all LawSikho / Skill Arbit
 by day, week, month and financial year, compared with the same dates last year. Rules: [docs/definitions.md](docs/definitions.md) (never change without Amit's OK).
 
 ## How it runs
-- `etl/refresh.py`: Google Sheets (Teamlist, MonthwiseTeamList = a resigned caller's latest team (one team per caller for all history; Amit, 28 Nov 2026), Combined, Consolidated FY tabs, Bootcamp Joining monthly tabs as daily totals: every "<Month> <Year>" tab of "Bootcamp Joining 2026 - Revised", Amit 18 Dec 2026) -> Supabase (BigQuery calling tables no longer read: dropped 17 Dec 2026 for the move off Google; calls_daily keeps its old rows)
+- `etl/refresh.py`: Zoho files (Teamlist, MonthwiseTeamList = a resigned caller's latest team (one team per caller for all history; Amit, 28 Nov 2026), Combined, Consolidated FY tabs, Bootcamp Joining monthly tabs as daily totals: every "<Month> <Year>" tab of "Bootcamp Joining 2026 - Revised", Amit 18 Dec 2026) -> Supabase (BigQuery calling tables no longer read: dropped 17 Dec 2026 for the move off Google; calls_daily keeps its old rows)
   project "Counsellor Performance" (`oifzauaspvfkmzyutwtj`).
 - Repo `amitray-lawsikho/revenue-analytics` (renamed from counsellor-performance on 26 Oct 2026; `_dispatch_refresh` uses the new name).
 - `.github/workflows/refresh.yml`: workflow_dispatch only; Supabase pg_cron / the Update button start it.
@@ -14,10 +14,9 @@ by day, week, month and financial year, compared with the same dates last year. 
   functions rev_aggm_json / rev_dims_json / rev_coursesm (revenue + IIT pages), request_refresh (Update button; Revenue admins only via `rev_can_update`, Amit 25 Nov 2026), _dispatch_refresh + pg_cron jobs
   (09:00 full and 11:35 IST; 17:00 and 23:00 dropped 22 Dec 2026 to stay inside the GitHub free minutes, Amit) using the Vault secret github_token; get_perf/get_courses (calling, unused). Change schema with a migration, keep RLS on.
 
-- Combined from Zoho (Amit, 31 Dec 2026: nothing is typed on Google from 1 Jan 2027): after `COMBINED_GOOGLE_UNTIL` the refresh reads the private Storage file
-  `sheets/combined.csv.gz`, left by the job `mirror revenue` of daily_sales_scheduled_automation (08:45, 11:20 IST and later), instead of the Google sheet. Until then `zoho_check` in
-  refresh_log compares both. After the same day Teamlist and MonthwiseTeamList come from `sheets/teamlist.csv.gz` / `sheets/monthwise.csv.gz` (job `team` of that repo: the Zoho Sales Team Reports; until then
-  `Teamlist_zoho_check` / `MonthwiseTeamList_zoho_check` in refresh_log count the differing rows). The Consolidated FY tabs and Bootcamp Joining are still read from Google.
+- Combined and the team lists from Zoho since 1 Jan 2027 (Amit, 31 Dec 2026: nothing is typed on Google any more): the refresh reads private Storage files left by
+  daily_sales_scheduled_automation: `sheets/combined.csv.gz` (job `mirror revenue`, 08:45, 11:20 IST and later), `sheets/teamlist.csv.gz` and `sheets/monthwise.csv.gz` (job `team`, from
+  the Zoho Sales Team Reports). The Consolidated FY tabs and Bootcamp Joining are still read from Google.
 
 - "Update Sales Team Reports" above Update data (Amit, 31 Dec 2026): starts the job that fills this month's and last month's Zoho Sales Team Reports from the payments portal
   (repo daily_sales_scheduled_automation, `portal/`); it does not change this dashboard's figures. Only people ticked in the portal see it (`portal.access.opts.sales`); edge function
