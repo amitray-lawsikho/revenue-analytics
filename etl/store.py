@@ -57,5 +57,12 @@ class Store:
             raise RuntimeError(f"Supabase Storage {path} -> {r.status_code}: {r.text[:200]}")
         return r.content, r.headers.get("Last-Modified", "")
 
+    def upload(self, path: str, data: bytes) -> None:
+        """Writes a file of a private Storage bucket (replaces one that is there)."""
+        url = self.url.replace("/rest/v1/", "/storage/v1/object/") + path
+        r = requests.post(url, headers={**self.headers, "Content-Type": "application/gzip", "x-upsert": "true"}, data=data, timeout=180)
+        if r.status_code >= 300:
+            raise RuntimeError(f"Supabase Storage {path} -> {r.status_code}: {r.text[:200]}")
+
     def insert(self, table: str, rows: list[dict]) -> None:
         self._call("POST", table, headers={"Prefer": "return=minimal"}, data=json.dumps(rows, default=str))

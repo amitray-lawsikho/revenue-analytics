@@ -211,29 +211,6 @@ def prune(store, table: str, keep_ids: list[str], sheets: list[str] | None, skip
                                            "p_keep": ids}) or 0) for p, ids in by_prefix.items())
 
 
-def bootcamp_rows(raw: list[dict], keep, load_id: str) -> list[dict]:
-    """Bootcamp joining fees: one row per (date, brand, course, Enrollment) with the day's total, credited to
-    "Bootcamp Joining - Direct". Revenue only (never a new enrolment). Individual payments are not stored."""
-    from etl import config as C
-    agg: dict[tuple, list] = {}
-    for r in raw:
-        d = parse_date(r.get("date"))
-        if not d or not keep(d):
-            continue
-        k = (d.isoformat(), (r.get("brand") or "").strip(), (r.get("course") or "").strip(), (r.get("enrollment") or "").strip())
-        a = agg.setdefault(k, [0.0, 0])
-        a[0] += parse_amount(r.get("fee_paid"))
-        a[1] += 1
-    return [{
-        "id": hashlib.sha1(f"{C.BOOTCAMP_SHEET}|{'|'.join(k)}".encode()).hexdigest(), "cust_key": None, "ph_key": None, "em_key": None,  # daily totals: no customers
-        "txn_date": k[0], "caller_name_raw": "", "email": None, "caller": C.BOOTCAMP_CALLER, "caller_status": "direct",
-        "team": C.BOOTCAMP_SHEET, "vertical": C.BOOTCAMP_SHEET, "brand": k[1], "course": k[2], "source": "",
-        "enrollment_type": k[3], "is_new_enrolment": False, "fee_paid": round(v[0], 2),
-        "rev_type": revenue_type(k[3]), "is_iit": is_iit(k[2]), "n_payments": v[1],
-        "sheet": C.BOOTCAMP_SHEET, "load_id": load_id,
-    } for k, v in sorted(agg.items())]
-
-
 def calls_rows(raw: list[dict], name_to_email: dict[str, str], all_names: set[str], unmapped: dict) -> list[dict]:
     """Map call owners to counsellors in scope and add up per (date, email, dialler)."""
     agg: dict[tuple, dict] = {}
@@ -303,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     full = str(args.full).strip().lower() in ("1", "true", "yes")
 
-    from etl.sheets import month_tabs, read_file, read_tab, tab_titles
+    from etl.sheets import read_file, read_tab, write_file
     from etl.store import Store
 
     missing = [k for k in ("BQ_CREDENTIALS", "SUPABASE_SERVICE_KEY") if not os.environ.get(k, "").strip()]
@@ -354,26 +331,15 @@ def main(argv: list[str] | None = None) -> int:
         if full:
             for tab in C.CONSOLIDATED_TABS:
                 raw = read_tab(sheets, C.CONSOLIDATED_SHEET_ID, tab, C.REVENUE_COLUMNS, need)
+                store.upload(C.year_file(tab), write_file(raw, C.REVENUE_COLUMNS))      # the closed years leave Google: kept as a private file
+                back = read_file(store.download(C.year_file(tab))[0], C.REVENUE_COLUMNS, need)
+                text = lambda r: {k: str(v) for k, v in r.items()}   # noqa: E731
+                detail.setdefault("year_files", {})[tab] = {"google": len(raw), "file": len(back), "differ": sum(text(x) != text(y) for x, y in zip(raw, back))}
                 rev += revenue_rows(raw, tab, lambda d: d < C.CURRENT_FY_START, name_to_email, roster_by_email,
                                     load_id, unmapped, secret, monthwise, students, hist)
 
-        # Bootcamp joining fees, daily totals only. If the sheet can't be read, keep the totals already stored.
-        boot_ok = False
-        try:
-            tabs = month_tabs(tab_titles(sheets, C.BOOTCAMP_SHEET_ID))   # one tab per month, new ones picked up by themselves
-            if not tabs:
-                raise RuntimeError("no month tabs found in the Bootcamp Joining sheet")
-            raw = [r for t in tabs for r in read_tab(sheets, C.BOOTCAMP_SHEET_ID, t, C.REVENUE_COLUMNS, ("date", "fee_paid"))]
-            boot = bootcamp_rows(raw, lambda d: d >= C.BOOTCAMP_START, load_id)
-            detail["bootcamp_tabs"] = tabs
-            if boot:
-                rev += boot
-                boot_ok = True
-            detail["bootcamp"] = {"payments": sum(r["n_payments"] for r in boot), "day_course_rows": len(boot),
-                                  "revenue": round(sum(r["fee_paid"] for r in boot))}
-        except Exception as exc:  # noqa: BLE001 - optional source; the main refresh must still finish
-            detail["bootcamp_error"] = f"{type(exc).__name__}: {exc}"[:300]
-            print("::warning::Bootcamp joining sheet not read: " + detail["bootcamp_error"].replace("\n", " "))
+        # "Bootcamp Joining" is no longer read (Amit, 1 Jan 2027: the joining fees come with the payments from the portal now).
+        # Its daily totals from 1 Jul to 10 Oct 2026 stay as they are in the database: prune() below never touches them.
 
         # Calling from BigQuery is no longer read (Amit, 17 Dec 2026: Google is being closed; calling was hidden on the
         # dashboard). calls_daily keeps what it already has; the Calling Analytics dashboard is the place for calls.
@@ -386,9 +352,9 @@ def main(argv: list[str] | None = None) -> int:
         # the database skips an update that changes nothing, so the free 500 MB database no longer carries a second copy.
         store.upsert("revenue_txn", without_load_id(rev), "id")
         if full:
-            scope, skip = None, (None if boot_ok else [C.BOOTCAMP_SHEET])
+            scope, skip = None, [C.BOOTCAMP_SHEET]
         else:
-            scope, skip = [C.COMBINED_TAB] + ([C.BOOTCAMP_SHEET] if boot_ok else []), None
+            scope, skip = [C.COMBINED_TAB], None
         detail["pruned"] = prune(store, "revenue_txn", [r["id"] for r in rev], scope, skip)
         # Student Dictionary rows: same reload rule as revenue_txn (students are regrouped at the end of the run)
         store.upsert("rev_student_txn", without_load_id(students), "txn_id")

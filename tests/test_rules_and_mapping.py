@@ -1,7 +1,7 @@
 from collections import defaultdict
 from datetime import date
 
-from etl.refresh import bootcamp_rows, build_roster, calls_rows, revenue_rows
+from etl.refresh import build_roster, calls_rows, revenue_rows
 from etl.rules import fy_label, is_direct, is_iit, is_new_enrolment, norm_name, parse_amount, parse_date, revenue_type
 from etl.sheets import col_letter, find_columns
 
@@ -87,17 +87,6 @@ def test_revenue_type_iit_direct():
     assert is_iit("iHub, IIT Roorkee & LawSikho jointly present: X") and is_iit("ICD+IIT") and is_iit("i-hub course")
     assert not is_iit("Fiitness") and not is_iit("Contract Drafting") and not is_iit("")
     assert is_direct("Direct") and is_direct("Bootcamp - Direct-International") and not is_direct("Directorship Course Sales")
-
-
-def test_bootcamp_daily_totals():
-    raw = [{"date": "01/07/2026", "fee_paid": "10", "course": "MAIN Data Privacy", "brand": "Skill Arbitrage"},
-           {"date": "01/07/2026", "fee_paid": "10.00", "course": "MAIN Data Privacy", "brand": "Skill Arbitrage"},
-           {"date": "02/07/2026", "fee_paid": "99", "course": "MAIN iHub AI", "brand": "LawSikho"},
-           {"date": "30/06/2026", "fee_paid": "10", "course": "MAIN Data Privacy", "brand": "Skill Arbitrage"}]
-    rows = bootcamp_rows(raw, lambda d: d >= date(2026, 7, 1), "L1")
-    assert [(r["txn_date"], r["fee_paid"], r["n_payments"], r["is_iit"]) for r in rows] == [
-        ("2026-07-01", 20.0, 2, False), ("2026-07-02", 99.0, 1, True)]
-    assert all(r["caller_status"] == "direct" and not r["is_new_enrolment"] and r["rev_type"] == "other" for r in rows)
 
 
 def test_calls_mapping_adds_spellings_and_skips_others():
@@ -310,12 +299,19 @@ def test_unchanged_rows_are_not_rewritten_and_prune_by_id():
     assert n == 2
 
 
-def test_bootcamp_month_tabs():
-    """Amit, 18 Dec 2026: bootcamp joining fees come from the monthly tabs of "Bootcamp Joining 2026 - Revised";
-    a new month's tab is read without any change here."""
+def test_bootcamp_joining_is_not_read_and_its_rows_stay():
+    """Amit, 1 Jan 2027: the joining fees come with the portal payments; the stored totals of Jul to Oct 2026 are never pruned."""
+    import inspect
+    from etl import config as C, refresh
+    code = inspect.getsource(refresh.main)
+    assert not hasattr(C, "BOOTCAMP_SHEET_ID") and "bootcamp_rows" not in code
+    assert "scope, skip = None, [C.BOOTCAMP_SHEET]" in code and "scope, skip = [C.COMBINED_TAB], None" in code
+
+
+def test_year_file_gives_the_same_rows():
     from etl import config as C
-    from etl.sheets import month_tabs
-    assert C.BOOTCAMP_SHEET_ID == "1VBYv6x8xWz4BmGZcyaZIVtw_eeG5j4uMcJBmFj7D9Fg"
-    titles = ["Total", "December 2026", "November 2026", "Sheet5", "July 2026", "DATA VALIDATION", "Do not touch",
-              " January  2027 ", "February 2027"]
-    assert month_tabs(titles) == ["July 2026", "November 2026", "December 2026", " January  2027 ", "February 2027"]
+    from etl.sheets import read_file, write_file
+    rows = [{"date": "01/04/2024", "fee_paid": "1,000", "caller": "A, B", "enrollment": "New enrollment", "_row": 2},
+            {"date": "02/04/2024", "fee_paid": "5", "caller": 'C "x"', "enrollment": "", "_row": 6}]
+    back = read_file(write_file(rows, C.REVENUE_COLUMNS), C.REVENUE_COLUMNS, ("date", "fee_paid"))
+    assert [{k: r[k] for k in rows[0]} for r in back] == rows

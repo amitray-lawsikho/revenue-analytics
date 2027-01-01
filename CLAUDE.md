@@ -4,7 +4,7 @@ Revenue Metrics (overall, vertical, team, caller) for all LawSikho / Skill Arbit
 by day, week, month and financial year, compared with the same dates last year. Rules: [docs/definitions.md](docs/definitions.md) (never change without Amit's OK).
 
 ## How it runs
-- `etl/refresh.py`: Zoho files (Teamlist, MonthwiseTeamList = a resigned caller's latest team (one team per caller for all history; Amit, 28 Nov 2026), Combined, Consolidated FY tabs, Bootcamp Joining monthly tabs as daily totals: every "<Month> <Year>" tab of "Bootcamp Joining 2026 - Revised", Amit 18 Dec 2026) -> Supabase (BigQuery calling tables no longer read: dropped 17 Dec 2026 for the move off Google; calls_daily keeps its old rows)
+- `etl/refresh.py`: Zoho files (Teamlist, MonthwiseTeamList = a resigned caller's latest team (one team per caller for all history; Amit, 28 Nov 2026), Combined, Consolidated FY tabs; "Bootcamp Joining" is no longer read, its stored totals of Jul to Oct 2026 stay, Amit 1 Jan 2027) -> Supabase (BigQuery calling tables no longer read: dropped 17 Dec 2026 for the move off Google; calls_daily keeps its old rows)
   project "Counsellor Performance" (`oifzauaspvfkmzyutwtj`).
 - Repo `amitray-lawsikho/revenue-analytics` (renamed from counsellor-performance on 26 Oct 2026; `_dispatch_refresh` uses the new name).
 - `.github/workflows/refresh.yml`: workflow_dispatch only; Supabase pg_cron / the Update button start it.
@@ -16,7 +16,7 @@ by day, week, month and financial year, compared with the same dates last year. 
 
 - Combined and the team lists from Zoho since 1 Jan 2027 (Amit, 31 Dec 2026: nothing is typed on Google any more): the refresh reads private Storage files left by
   daily_sales_scheduled_automation: `sheets/combined.csv.gz` (job `mirror revenue`, 08:45, 11:20 IST and later), `sheets/teamlist.csv.gz` and `sheets/monthwise.csv.gz` (job `team`, from
-  the Zoho Sales Team Reports). The Consolidated FY tabs and Bootcamp Joining are still read from Google.
+  the Zoho Sales Team Reports). The Consolidated FY tabs are kept as private files too (`year_file`).
 
 - "Update Sales Team Reports" above Update data (Amit, 31 Dec 2026): starts the job that fills this month's and last month's Zoho Sales Team Reports from the payments portal
   (repo daily_sales_scheduled_automation, `portal/`); it does not change this dashboard's figures. Only people ticked in the portal see it (`portal.access.opts.sales`); edge function
