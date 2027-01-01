@@ -1,6 +1,6 @@
-"""One refresh: roster + revenue (Sheets) and calling (BigQuery) -> Supabase, with checks.
+"""One refresh: roster + revenue (private files filled from Zoho) -> Supabase, with checks. Nothing is read from Google (Amit, 1 Jan 2027).
 
-Needs env: BQ_CREDENTIALS (service account JSON), SUPABASE_URL, SUPABASE_SERVICE_KEY.
+Needs env: SUPABASE_URL, SUPABASE_SERVICE_KEY.
 
     python -m etl.refresh [--call-days 7]
 """
@@ -20,7 +20,6 @@ from etl import config as C
 from etl.rules import clean_email, customer_key, is_student_payment, phone10, is_tracker_enrolment, fy_label, is_direct, is_iit, is_new_enrolment, norm_name, parse_amount, parse_date, revenue_type, shown_type
 
 IST = timezone(timedelta(hours=5, minutes=30))
-SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]   # BigQuery dropped (Amit, 17 Dec 2026: move off Google)
 
 
 # ---------------------------------------------------------------- pure logic (tested)
@@ -238,41 +237,6 @@ def calls_rows(raw: list[dict], name_to_email: dict[str, str], all_names: set[st
 
 # ---------------------------------------------------------------- run
 
-def load_sa_info(raw: str) -> dict:
-    """Service-account JSON from a secret: plain JSON, JSON missing its outer braces, or base64 of either."""
-    import base64
-    import binascii
-
-    s = raw.strip().strip("`").strip()
-    candidates = [s, "{" + s.rstrip(",") + "}"]
-    try:
-        b = base64.b64decode(s, validate=False).decode("utf-8").strip()
-        candidates += [b, "{" + b.rstrip(",") + "}"]
-    except (binascii.Error, UnicodeDecodeError, ValueError):
-        pass
-    for c in candidates:
-        try:
-            info = json.loads(c)
-        except ValueError:
-            continue
-        if isinstance(info, dict) and info.get("client_email") and info.get("private_key"):
-            return info
-    first = s[:1]
-    kind = "{" if first == "{" else (repr(first) if first in ('"', "[") else "a letter/number")
-    shape = f"length {len(s)}, starts with {kind}"
-    raise RuntimeError(f"BQ_CREDENTIALS is not a service-account JSON key ({shape}). Paste the whole .json file, "
-                       "from the first {{ to the last }}.")
-
-
-def _clients():
-    from google.oauth2 import service_account
-    from googleapiclient.discovery import build
-
-    info = load_sa_info(os.environ["BQ_CREDENTIALS"])
-    creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
-    return build("sheets", "v4", credentials=creds, cache_discovery=False)
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--call-days", type=int, default=0, help="unused: calling is no longer read (BigQuery dropped, 17 Dec 2026)")
@@ -280,10 +244,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     full = str(args.full).strip().lower() in ("1", "true", "yes")
 
-    from etl.sheets import read_file, read_tab, write_file
+    from etl.sheets import read_file
     from etl.store import Store
 
-    missing = [k for k in ("BQ_CREDENTIALS", "SUPABASE_SERVICE_KEY") if not os.environ.get(k, "").strip()]
+    missing = [k for k in ("SUPABASE_SERVICE_KEY",) if not os.environ.get(k, "").strip()]
     if missing:
         print(f"::error::Missing secrets: {', '.join(missing)}")
         return 1
@@ -292,8 +256,6 @@ def main(argv: list[str] | None = None) -> int:
     load_id = datetime.now(IST).strftime("%Y%m%d%H%M%S")
     detail: dict = {"load_id": load_id, "full": full}
     try:
-        sheets = _clients()
-
         def team_rows(tab, file, columns, need):
             """A team list: the file the job `team` of daily_sales_scheduled_automation leaves (Zoho; Google until 31 Dec 2026)."""
             data, detail[f"{tab}_file_written"] = store.download(file)
@@ -330,11 +292,10 @@ def main(argv: list[str] | None = None) -> int:
             raise RuntimeError("No revenue rows read from the Combined sheet; check sheet access")
         if full:
             for tab in C.CONSOLIDATED_TABS:
-                raw = read_tab(sheets, C.CONSOLIDATED_SHEET_ID, tab, C.REVENUE_COLUMNS, need)
-                store.upload(C.year_file(tab), write_file(raw, C.REVENUE_COLUMNS))      # the closed years leave Google: kept as a private file
-                back = read_file(store.download(C.year_file(tab))[0], C.REVENUE_COLUMNS, need)
-                text = lambda r: {k: str(v) for k, v in r.items()}   # noqa: E731
-                detail.setdefault("year_files", {})[tab] = {"google": len(raw), "file": len(back), "differ": sum(text(x) != text(y) for x, y in zip(raw, back))}
+                raw = read_file(store.download(C.year_file(tab))[0], C.REVENUE_COLUMNS, need)   # closed years: copied from Google once, 1 Jan 2027
+                if not raw:
+                    raise RuntimeError(f"No payments in the file of {tab}")
+                detail.setdefault("year_rows", {})[tab] = len(raw)
                 rev += revenue_rows(raw, tab, lambda d: d < C.CURRENT_FY_START, name_to_email, roster_by_email,
                                     load_id, unmapped, secret, monthwise, students, hist)
 

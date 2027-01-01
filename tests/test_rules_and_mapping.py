@@ -3,7 +3,7 @@ from datetime import date
 
 from etl.refresh import build_roster, calls_rows, revenue_rows
 from etl.rules import fy_label, is_direct, is_iit, is_new_enrolment, norm_name, parse_amount, parse_date, revenue_type
-from etl.sheets import col_letter, find_columns
+from etl.sheets import find_columns
 
 SCOPE = ("Team Uzair", "Team Darshan", "Team Deepanshi")
 
@@ -20,7 +20,6 @@ def test_rules():
 
 
 def test_columns():
-    assert col_letter(0) == "A" and col_letter(25) == "Z" and col_letter(26) == "AA"
     header = ["LawSikho/Skill Arbitrage", "Date", "Name ", "Course", "Total fees paid (for Ops)", "Fee paid",
               "Caller name         (for ops) for enrollment link circulation", "Enrollment", "Source",
               "Course Price", "Enrollment of this Month", "Team", "Vertical"]
@@ -100,16 +99,6 @@ def test_calls_mapping_adds_spellings_and_skips_others():
     assert len(rows) == 1 and rows[0]["outbound"] == 20 and rows[0]["calls_2m"] == 4
     assert ("Asha Raoo", "calls") in unmapped                     # same first name as a counsellor: likely a typo
     assert ("Zed Unknown", "calls") not in unmapped and ("Bilal Khan", "calls") not in unmapped
-
-
-def test_service_account_secret_formats():
-    import base64, json
-    from etl.refresh import load_sa_info
-    key = {"type": "service_account", "client_email": "a@b.iam", "private_key": "-----KEY-----"}
-    full = json.dumps(key)
-    assert load_sa_info(full)["client_email"] == "a@b.iam"
-    assert load_sa_info(full[1:-1])["client_email"] == "a@b.iam"            # outer braces missing
-    assert load_sa_info(base64.b64encode(full.encode()).decode())["private_key"]
 
 
 def test_iit_customer_key():

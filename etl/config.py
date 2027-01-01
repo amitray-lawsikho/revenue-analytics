@@ -40,7 +40,6 @@ COMBINED_FILE = "sheets/combined.csv.gz"
 TEAM_FILE = "sheets/teamlist.csv.gz"
 MONTHWISE_FILE = "sheets/monthwise.csv.gz"
 
-CONSOLIDATED_SHEET_ID = os.environ.get("CONSOLIDATED_SHEET_ID", "14NJJpwgArsLE5D0aVxC05fnd4CwM83Iz6XomVHfDGxk")
 CONSOLIDATED_TABS = ("Apr2023-Mar2024", "Apr2024-Mar2025", "Apr2025-Mar2026")
 
 # Daily totals of the old "Bootcamp Joining" sheet, 1 Jul to 10 Oct 2026: no longer read (Amit, 1 Jan 2027), the stored rows stay.
@@ -48,6 +47,7 @@ BOOTCAMP_SHEET = "Bootcamp Joining"     # value of revenue_txn.sheet for these d
 
 
 def year_file(tab: str) -> str:
+    """A closed year, copied from its Google tab on 1 Jan 2027; nothing writes it any more."""
     return f"sheets/year-{tab.lower()}.csv.gz"
 
 
@@ -59,9 +59,6 @@ SCOPE_VERTICALS = tuple(
 )
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip() or "https://oifzauaspvfkmzyutwtj.supabase.co"
-
-BQ_PROJECT = os.environ.get("BQ_PROJECT", "studious-apex-488820-c3")
-BQ_DATASET = os.environ.get("BQ_DATASET", "crm_dashboard")
 
 # Revenue columns we read, found by header text. Student name, phone and email (Amit, 17 Nov 2026) are kept only for New enrollment
 # and balance-payment rows, in the private table rev_student_txn (Student Dictionary, read only by allowed_users); they also make the

@@ -16,7 +16,7 @@ by day, week, month and financial year, compared with the same dates last year. 
 
 - Combined and the team lists from Zoho since 1 Jan 2027 (Amit, 31 Dec 2026: nothing is typed on Google any more): the refresh reads private Storage files left by
   daily_sales_scheduled_automation: `sheets/combined.csv.gz` (job `mirror revenue`, 08:45, 11:20 IST and later), `sheets/teamlist.csv.gz` and `sheets/monthwise.csv.gz` (job `team`, from
-  the Zoho Sales Team Reports). The Consolidated FY tabs are kept as private files too (`year_file`).
+  the Zoho Sales Team Reports). The three closed years (Consolidated FY tabs) are private files too (`year_file`), copied from Google on 1 Jan 2027 and compared row by row; nothing writes them any more. Nothing is read from Google.
 
 - "Update Sales Team Reports" above Update data (Amit, 31 Dec 2026): starts the job that fills this month's and last month's Zoho Sales Team Reports from the payments portal
   (repo daily_sales_scheduled_automation, `portal/`); it does not change this dashboard's figures. Only people ticked in the portal see it (`portal.access.opts.sales`); edge function
@@ -31,6 +31,6 @@ by day, week, month and financial year, compared with the same dates last year. 
   are written without `load_id` (it defaults to the first load) and trigger `zz_skip_same` (suppress_redundant_updates_trigger) skips
   an update that changes nothing; rows gone from the reloaded sheets are deleted by id with `rev_prune` (16 id prefixes). Never bring
   back "delete where load_id <> this run". If the database nears 450 MB, `vacuum (full)` the big tables at a quiet time.
-- Keys only in env / GitHub secrets: BQ_CREDENTIALS, SUPABASE_URL, SUPABASE_SERVICE_KEY. Never print them. The customer-code key lives only in Supabase (`_rev_secret`, read via `_rev_hash_key`, service role).
+- Keys only in env / GitHub secrets: SUPABASE_URL, SUPABASE_SERVICE_KEY. Never print them. The customer-code key lives only in Supabase (`_rev_secret`, read via `_rev_hash_key`, service role).
 - Token economy: inspect headers + a few rows, aggregate in SQL; never dump whole sheets or tables into chat.
 - Run `python -m pytest -q` before every push; add a test with each rule change.

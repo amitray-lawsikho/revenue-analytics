@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       call_days:
-        description: "Days of calling data to re-read (BigQuery keeps about 60)"
+        description: "Not used any more"
         default: "7"
         required: false
       full:
@@ -33,6 +33,5 @@ jobs:
       - name: Refresh
         run: python -m etl.refresh --call-days "${{ inputs.call_days || '7' }}" --full "${{ inputs.full || 'false' }}"
         env:
-          BQ_CREDENTIALS: ${{ secrets.BQ_CREDENTIALS }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
